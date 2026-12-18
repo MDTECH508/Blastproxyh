@@ -7,7 +7,7 @@
         (window.BF_UNINJECT = window.BF_UNINJECT || []).push(function(){ ...annuler vos effets... });
    - Chaque utilisateur peut couper pour lui (page injection.html).
    ============================================================ */
-window.BF_INJECT = [
+window.BF_INJECT = https://blastproxyh.vercel.app/[
 ];
 window.BF_INJECT_VERSION = "1";   // changez pour forcer la mise a jour du cache
 
