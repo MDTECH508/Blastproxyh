@@ -29,6 +29,8 @@ const CORS = {
      GITHUB_TOKEN  = (optionnel) seulement si le depot est PRIVE
      INJECT_DEFAULT= on|off  etat de depart                                       */
 const STATE_FILE = path.join(__dirname, 'state.json');
+const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');   /* sur Railway : montez un Volume ici pour garder les fichiers */
+try { fs.mkdirSync(UPLOAD_DIR, { recursive: true }); } catch (e) {}
 const GH_API = process.env.GH_API || 'https://api.github.com';
 let state = { on: (process.env.INJECT_DEFAULT || 'on') !== 'off', rev: 1, files: [] };
 try { const j = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); if (typeof j.on === 'boolean' && Array.isArray(j.files)) state = { on: j.on, rev: j.rev || 1, files: j.files }; } catch (e) {}
@@ -37,7 +39,7 @@ const TYPES = ['js', 'css', 'json'];
 const MIME = { js: 'application/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8' };
 const okKey = k => { const a = Buffer.from(String(k || '')), b = Buffer.from(process.env.ADMIN_KEY || ''); return b.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b); };
 function json(res, code, obj) { res.writeHead(code, { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); }
-function readBody(req, cb) { let b = ''; req.on('data', c => { b += c; if (b.length > 20000) req.destroy(); }); req.on('end', () => { try { cb(JSON.parse(b)); } catch (e) { cb(null); } }); }
+function readBody(req, cb, max) { let b = ''; req.on('data', c => { b += c; if (b.length > (max || 20000)) req.destroy(); }); req.on('end', () => { try { cb(JSON.parse(b)); } catch (e) { cb(null); } }); }
 
 const cache = new Map();   // url -> {t, code, body}
 function gh(pathname, raw, cb) {
@@ -77,6 +79,16 @@ http.createServer((req, res) => {
       });
     });
   }
+  if (U.pathname === '/upload' && req.method === 'POST') {
+    return readBody(req, j => {
+      if (!j) return json(res, 400, { error: 'Fichier trop gros ou JSON invalide (max 500 Ko)' });
+      if (!okKey(j.key)) return json(res, 401, { error: 'Mot de passe incorrect' });
+      const name = String(j.name || '').replace(/[^A-Za-z0-9_.~=%+\-]/g, '_').slice(0, 160);
+      if (!name || name.includes('..') || typeof j.content !== 'string') return json(res, 400, { error: 'Nom ou contenu invalide' });
+      try { fs.writeFileSync(path.join(UPLOAD_DIR, name), j.content, 'utf8'); } catch (e) { return json(res, 500, { error: 'Ecriture impossible' }); }
+      json(res, 200, { name, type: TYPES.includes(j.type) ? j.type : guessType(name), size: j.content.length });
+    }, 700000);
+  }
   if (U.pathname === '/config' && req.method === 'POST') {
     return readBody(req, j => {
       if (!j) return json(res, 400, { error: 'JSON invalide' });
@@ -84,7 +96,7 @@ http.createServer((req, res) => {
       const files = [];
       for (const f of (Array.isArray(j.files) ? j.files : [])) {
         if (!f || !NAME_OK.test(String(f.name)) || String(f.name).includes('..')) return json(res, 400, { error: 'Nom de fichier refuse : ' + (f && f.name) });
-        files.push({ name: String(f.name), type: TYPES.includes(f.type) ? f.type : guessType(f.name), on: f.on === true });
+        files.push({ name: String(f.name), type: TYPES.includes(f.type) ? f.type : guessType(f.name), on: f.on === true, source: f.source === 'upload' ? 'upload' : 'github' });
       }
       state = { on: j.on === true, rev: (state.rev || 1) + 1, files };
       try { fs.writeFileSync(STATE_FILE, JSON.stringify(state)); } catch (e) {}
@@ -95,6 +107,12 @@ http.createServer((req, res) => {
     const name = decodeURIComponent(U.pathname.slice(3));
     const f = state.files.find(x => x.name === name && x.on);
     if (!state.on || !f) { res.writeHead(404, CORS); return res.end(); }
+    const done = (code, body) => {
+      if (code !== 200) { res.writeHead(code === 404 ? 404 : 502, CORS); return res.end(); }
+      res.writeHead(200, { ...CORS, 'Content-Type': MIME[f.type], 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'public, max-age=60' });
+      res.end(body);
+    };
+    if (f.source === 'upload') { try { return done(200, fs.readFileSync(path.join(UPLOAD_DIR, path.basename(name)))); } catch (e) { return done(404); } }
     return gh(encodeURIComponent(name), true, (code, body) => {
       if (code !== 200) { res.writeHead(502, CORS); return res.end(); }
       res.writeHead(200, { ...CORS, 'Content-Type': MIME[f.type], 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'public, max-age=60' });
