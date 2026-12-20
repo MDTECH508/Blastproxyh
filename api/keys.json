@@ -1,0 +1,9 @@
+{
+  "keys": [
+    { "code": "BLD12H-A1X9-K2M4-P8Q3", "plan": "12h",  "duration": 43200000,  "createdAt": 1700000000000, "usedBy": null, "blocked": false, "activatedAt": null },
+    { "code": "BLD12H-B2Y8-L3N5-R9S4", "plan": "12h",  "duration": 43200000,  "createdAt": 1700000000000, "usedBy": null, "blocked": false, "activatedAt": null },
+    { "code": "BLD1D-A1X9-K2M4-P8Q3",  "plan": "1d",   "duration": 86400000,  "createdAt": 1700000000000, "usedBy": null, "blocked": false, "activatedAt": null },
+    { "code": "BLD7D-A1X9-K2M4-P8Q3",  "plan": "7d",   "duration": 604800000, "createdAt": 1700000000000, "usedBy": null, "blocked": false, "activatedAt": null },
+    { "code": "BLD30D-A1X9-K2M4-P8Q3", "plan": "30d",  "duration": 2592000000,"createdAt": 1700000000000, "usedBy": null, "blocked": false, "activatedAt": null }
+  ]
+}
